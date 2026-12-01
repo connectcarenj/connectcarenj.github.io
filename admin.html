@@ -27,14 +27,14 @@
       <h3>Bookings <button id="reloadBtn" class="sm" type="button">Refresh</button></h3>
       <p id="summary" class="mute"></p>
       <div class="wrap"><table>
-        <thead><tr><th>Code</th><th>Visit date</th><th>Patient</th><th>Hospital</th><th>Session</th><th>Price</th><th>Symptoms</th><th>Status</th><th>Companion</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Code</th><th>Visit date</th><th>Patient</th><th>Location</th><th>Hospital</th><th>Session</th><th>Price / payout</th><th>Symptoms</th><th>Status</th><th>Companion</th><th>Progress</th><th>Actions</th></tr></thead>
         <tbody id="bookRows"></tbody>
       </table></div>
     </div>
     <div class="card">
       <h3>Companions <span id="pendingCount" class="pill pending" hidden></span></h3>
       <div class="wrap"><table>
-        <thead><tr><th>Full name</th><th>Chinese name</th><th>Student ID</th><th>Nationality</th><th>WeChat</th><th>Email</th><th>Status</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Full name</th><th>Chinese name</th><th>Student ID</th><th>Nationality</th><th>WeChat</th><th>Email</th><th>Terms agreed</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody id="escRows"></tbody>
       </table></div>
     </div>
@@ -48,6 +48,17 @@
 <script>
 function show(id) { $('loginView').hidden = id !== 'loginView'; $('dash').hidden = id !== 'dash'; }
 function msg(t, kind) { var m = $('msg'); m.textContent = t || ''; m.className = 'msg ' + (kind || ''); }
+function payoutOf(b) { var base = b.price - (b.campus_pickup ? 20 : 0); return Math.round(base * 0.9) + (b.campus_pickup ? 20 : 0); }
+function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function progress(b) {
+  if (!b.accepted_by) return '<span class="mute">-</span>';
+  var g = [b.e1, b.e2, b.e3, b.e4].map(function (v) { return v ? '✔' : '·'; }).join(' ');
+  var out = 'Companion steps: ' + g + '<br>' + (b.proof_path ? '<button class="sm" data-act="v" data-path="' + esc(b.proof_path) + '" type="button">View proof</button>' : '<span class="mute">no proof yet</span>');
+  if (b.problem_reported) out += '<br><span class="pill cancelled">Problem reported</span><br>' + esc(b.problem_note || '(no details)') + '<br><button class="sm" data-act="c" data-id="' + esc(b.id) + '" type="button">Clear report</button>';
+  else if (b.status === 'paid' && b.proof_path && b.visit_date < todayStr()) out += '<br><span class="pill paid">Ready to pay ¥' + payoutOf(b) + '</span>';
+  else if (b.status === 'paid' && b.proof_path) out += '<br><span class="mute">proof in; waiting for the visit date to pass</span>';
+  return out;
+}
 function btn(label, cls, act, id, to) {
   return '<button class="sm ' + cls + '" data-act="' + act + '" data-id="' + esc(id) + '" data-to="' + to + '">' + label + '</button>';
 }
@@ -76,7 +87,8 @@ async function load() {
 
   var received = 0;
   bookings.forEach(function (b) { if (b.status === 'paid' || b.status === 'completed') received += b.price; });
-  $('summary').textContent = 'Total marked as paid: ¥' + received + ' (paid + completed bookings). Prices are visible only on this page.';
+  var waiting = bookings.filter(function (b) { return b.status === 'new'; }).length;
+  $('summary').textContent = waiting + ' booking(s) waiting for payment. Total marked as paid: ¥' + received + ' (paid + completed). The small grey number is what the companion receives (90%).';
 
   $('bookRows').innerHTML = bookings.map(function (b) {
     var acts = '';
@@ -86,12 +98,12 @@ async function load() {
     return '<tr><td><b>' + esc(b.code) + '</b><br><span class="mute">' + esc(new Date(b.created_at).toLocaleString()) + '</span></td>' +
       '<td>' + esc(b.visit_date) + '</td>' +
       '<td>' + esc(b.patient_name) + '<br>' + esc(b.contact) + '<br><span class="mute">' + esc(b.university) + '</span></td>' +
-      '<td>' + esc(b.hospital) + '</td>' +
-      '<td>' + b.duration_hours + ' hrs' + (b.campus_pickup ? '<br>campus pick-up' : '') + '</td>' +
-      '<td>¥' + esc(b.price) + '</td><td>' + esc(b.symptoms) + '</td>' +
+      '<td>' + esc(b.district) + '<br>' + esc(b.metro_line) + '<br>' + esc(b.metro_station) + '</td><td>' + esc(b.hospital) + '</td>' +
+      '<td>' + b.duration_hours + ' hrs' + (b.campus_pickup ? '<br><b>pick-up (+¥20 to companion)</b>' : '') + '</td>' +
+      '<td>¥' + esc(b.price) + '<br><span class="mute">companion ¥' + payoutOf(b) + '</span></td><td>' + esc(b.symptoms) + '</td>' +
       '<td><span class="pill ' + esc(b.status) + '">' + esc(b.status) + '</span></td>' +
-      '<td>' + (b.accepted_by ? esc(names[b.accepted_by] || '?') : '-') + '</td><td>' + acts + '</td></tr>';
-  }).join('') || '<tr><td colspan="10" class="mute">No bookings yet.</td></tr>';
+      '<td>' + (b.accepted_by ? esc(names[b.accepted_by] || '?') : '-') + '</td><td>' + progress(b) + '</td><td>' + acts + '</td></tr>';
+  }).join('') || '<tr><td colspan="12" class="mute">No bookings yet.</td></tr>';
 
   var order = { pending: 0, approved: 1, rejected: 2 };
   people.sort(function (a, b) { return order[a.status] - order[b.status]; });
@@ -103,17 +115,28 @@ async function load() {
     if (p.status === 'approved') acts = btn('Revoke access', 'no', 'p', p.id, 'rejected');
     if (p.status === 'rejected') acts = btn('Approve', 'ok', 'p', p.id, 'approved');
     return '<tr><td>' + esc(p.full_name) + '</td><td>' + esc(p.chinese_name) + '</td><td>' + esc(p.student_id) + '</td><td>' + esc(p.nationality) +
-      '</td><td>' + esc(p.wechat) + '</td><td>' + esc(p.email) + '</td><td><span class="pill ' + esc(p.status) + '">' + esc(p.status) + '</span></td><td>' + acts + '</td></tr>';
-  }).join('') || '<tr><td colspan="8" class="mute">No companion applications yet.</td></tr>';
+      '</td><td>' + esc(p.wechat) + '</td><td>' + esc(p.email) + '</td><td>' + esc(p.terms_version || '-') + '<br><span class="mute">' + esc(p.terms_accepted_at ? new Date(p.terms_accepted_at).toLocaleDateString() : '') + '</span></td><td><span class="pill ' + esc(p.status) + '">' + esc(p.status) + '</span></td><td>' + acts + '</td></tr>';
+  }).join('') || '<tr><td colspan="9" class="mute">No companion applications yet.</td></tr>';
 }
 
 document.body.addEventListener('click', async function (e) {
   var b = e.target.closest('button[data-act]'); if (!b) return;
   var to = b.dataset.to;
-  if (b.dataset.act === 'r') {
-    if (!confirm('Send this shift back to the open board? The current companion will no longer see it.')) return;
+  if (b.dataset.act === 'v') {
+    var su = await db.storage.from('proofs').createSignedUrl(b.dataset.path, 300);
+    if (su.error) alert('Could not open the photo: ' + su.error.message); else window.open(su.data.signedUrl, '_blank', 'noopener');
+    return;
+  }
+  if (b.dataset.act === 'c') {
     b.disabled = true;
-    var rr = await db.from('bookings').update({ accepted_by: null }).eq('id', Number(b.dataset.id));
+    var cr = await db.from('bookings').update({ problem_reported: false, problem_note: null, problem_at: null }).eq('id', Number(b.dataset.id));
+    if (cr.error) alert('Could not clear: ' + cr.error.message);
+    load(); return;
+  }
+  if (b.dataset.act === 'r') {
+    if (!confirm('Send this shift back to the open board? The current companion will no longer see it, and the checklist, any problem report and the proof photo reference are reset.')) return;
+    b.disabled = true;
+    var rr = await db.from('bookings').update({ accepted_by: null, problem_reported: false, problem_note: null, problem_at: null, e1: false, e2: false, e3: false, e4: false, proof_path: null }).eq('id', Number(b.dataset.id));
     if (rr.error) alert('Could not reassign: ' + rr.error.message);
     load(); return;
   }

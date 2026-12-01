@@ -1,32 +1,31 @@
-# nanjing-medical-guide
-CareCompanionNJ - Hospital companion service for university students in Nanjing
+# ConnectCareNJ
 
-CareCompanionNJ is a student-led initiative connecting international university students in Nanjing (with specialized support for Indonesian students) with empathetic medical student companions from Nanjing Medical University (NJMU) for hospital visits.
+Hospital companion service for foreigners in Nanjing, China. Friendly medical students accompany visitors to hospitals: meeting them, finding the right department, guiding them through registration, queues and payments, and helping them communicate with hospital staff.
 
-🌟 How the Platform Works
+ConnectCareNJ is an independent peer-support initiative. It is not a hospital, clinic or medical provider, and companions do not give medical advice or diagnoses.
 
-Advance Booking (3-7 Days): Students submit requests 3–7 days in advance with their symptoms and campus location in English or Indonesian.
+## How it works
 
-Platform Pre-Payment: Requests are validated once payment is made directly to the manager/platform.
+1. **Book** at least 5 days ahead (up to 1 year) on `index.html`, with an exact location, district and nearest metro station. The patient accepts the Terms of Service.
+2. **Pay** by Alipay QR code (¥40 for up to 3 hours, ¥80 for up to 6 hours, +¥20 optional pick-up that goes entirely to the companion), then send the booking code with the payment screenshot to the manager on WeChat.
+3. The manager marks the booking **paid**. Only then does it appear on the companion shift board.
+4. An approved companion **accepts** the shift, contacts the patient, accompanies the visit and uploads a proof photo.
+5. The patient can follow the booking on `track.html` with their booking code and can report a problem.
+6. The manager pays the companion (90% of the fee, plus the full pick-up fee) once the proof photo is in, the visit date has passed and no problem was reported.
 
-Curated Escort Job Board: Hand-picked, trusted NJMU medical students review available requests and choose shifts that fit their schedule and campus location. (Patient booking fees remain completely confidential to the manager).
+## Pages
 
-Smart Hospital Recommendation: NJMU companions assist patients in navigating the Chinese hospital system and advise on the best hospital (e.g., Jiangsu Province Hospital, Sir Run Run Shaw Hospital, NJMU Eye Hospital).
+| File | Purpose |
+|---|---|
+| `index.html` | Public booking page (English / Bahasa Indonesia) |
+| `track.html` | Patient booking status by booking code |
+| `escort.html` | Companion registration, login and shift board |
+| `admin.html` | Manager dashboard (login required) |
 
-Hospital Escort: Companions assist with physical navigation, triage procedures, registration, and basic doctor-patient communication support (excluding clinical procedures, prescription management, or insurance paperwork).
+## Tech
 
-Verified Payout: Escorts submit completion proof and user confirmation to release their stipend.
+Static pages on GitHub Pages. Data, logins and private proof-photo storage run on Supabase, protected by row-level security. The public `anon` key in `config.js` is meant to be public; the `service_role` key must never be added to this repository.
 
-✨ Key Features
+## Licence
 
-Bilingual EN / ID Interface: Full support for both English and Indonesian (Bahasa Indonesia) student audiences.
-
-Founder & Student Trust Profile: Personal credibility section highlighting NJMU student leadership.
-
-Interactive Booking & Fee Calculator: Calculates fees based on half-day or full-day sessions and campus pickup options.
-
-Escort Request Board Preview & Application: Private board simulation with completely hidden patient pricing, plus an application flow for prospective vetted escorts.
-
-Curated Hospital Guide: Tailored directory of top student-visited hospitals in Nanjing.
-
-WeChat Direct Booking & QR Code Modal: Easy connection with the platform manager.
+See `LICENSE`.
