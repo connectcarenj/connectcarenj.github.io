@@ -1146,7 +1146,9 @@
         });
 
         setDateLimits();
-        initLocationFields();
+        // the district / metro lists are defined further down, so fill them once the page has loaded
+        document.addEventListener('DOMContentLoaded', initLocationFields);
+        if (document.readyState !== 'loading') setTimeout(initLocationFields, 0);
 
         // FAQ Accordion Toggle
         function toggleFaq(button) {
