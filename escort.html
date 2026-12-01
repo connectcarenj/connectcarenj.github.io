@@ -32,6 +32,7 @@
       <label for="rWx">WeChat ID</label><input id="rWx" required>
       <label for="rMail">Email</label><input id="rMail" type="email" autocomplete="email" required>
       <label for="rPw">Create password (at least 8 characters)</label><input id="rPw" type="password" autocomplete="new-password" minlength="8" required>
+      <label class="agree"><input type="checkbox" id="rAgree" required><span>I have read and agree to the <a href="#" id="termsLink">Companion Terms of Agreement</a> (including the 10% platform service fee).</span></label>
       <button class="primary" type="submit">Submit application</button>
     </form>
     <p id="msg" class="msg" role="status"></p>
@@ -55,6 +56,22 @@
   </section>
 </main>
 
+<div id="termsModal" class="overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="termsHead">
+    <h3 id="termsHead">Companion Terms of Agreement</h3>
+    <div class="terms"><p><strong>Version December 2026 (v3).</strong> Please read these terms carefully. By ticking the box when you register, you agree to them.</p>
+<p><strong>1. Your role.</strong><br>You are a friendly peer companion for foreigners visiting hospitals in Nanjing. You meet the patient, help them find the right department, guide them through registration, queues and payments, and help them communicate with hospital staff. You are not their doctor. Do not diagnose, give medical advice, recommend medication, or perform any clinical procedure. Be kind, patient and respectful at all times.</p>
+<p><strong>2. Honest information.</strong><br>The details you give when you register must be true, and you must be a current medical student. The founder reviews every application and may approve, reject or remove access at any time.</p>
+<p><strong>3. Shifts.</strong><br>Accept a shift only if you can do it. After accepting, add the patient on WeChat and message them within 24 hours to confirm the meeting time and point. Be on time. Tick each of the four progress steps on your shift card honestly (1. add each other on WeChat, 2. confirm time and place, 3. meet on the day, 4. finish all procedures). Step 4 needs a proof photo (for example a photo of the registration slip, receipt or the hospital entrance with no patient face or personal information visible). These four steps are your own checklist. The founder pays you after you have uploaded the proof photo, the visit date has passed, and the patient has not reported a problem with the visit. If you cannot attend, tell the founder at least 24 hours before so the shift can be reassigned. Repeated no-shows or late cancellations may lead to removal.</p>
+<p><strong>4. Your payment.</strong><br>The patient pays the founder ¥40 for up to 3 hours (half-day) or ¥80 for up to 6 hours (full-day). A 10% platform service fee is deducted to cover running the platform. You receive <strong>¥36 for a half-day shift and ¥72 for a full-day shift</strong>. If the patient chose pick-up from their location, you also receive the extra ¥20 pick-up fee, <strong>100% to you</strong> (so ¥56 or ¥92 in total). The founder pays you by WeChat or Alipay within 3 working days after the shift is marked complete. If a booking is cancelled by the patient, you are not paid for that shift unless the founder tells you otherwise.</p>
+<p><strong>5. No direct payments.</strong><br>Do not ask for or accept money, tips or gifts of value from patients. All payments go through the platform.</p>
+<p><strong>6. Confidentiality.</strong><br>Patient details (name, contact, location and symptoms) are private. Use them only for the booking. Do not share, post or screenshot them, and do not contact the patient for anything outside the booking. Delete the patient’s details from your phone after the visit. Your own details (such as your student ID) are kept in a protected database that only the founder can access.</p>
+<p><strong>7. Safety and conduct.</strong><br>Meet patients at the hospital or another public place, not at private locations. Follow hospital rules. If you ever feel unsafe or uncomfortable, you may end the visit and tell the founder. Never do anything illegal or unsafe at a patient’s request.</p>
+<p><strong>8. Changes and ending.</strong><br>These terms may be updated, and you may be asked to agree again. You or the founder may end your participation at any time. Shifts you have already completed will still be paid.</p></div>
+    <button id="termsClose" class="primary" type="button">Close</button>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <script>window.APP_STORAGE_KEY = 'cc-escort-auth';</script>
@@ -62,6 +79,11 @@
 <script>
 var VIEWS = ['authView', 'infoView', 'boardView'], timer = null;
 var HOURS = { 3: 'Half-day (up to 3 hrs)', 6: 'Full-day (up to 6 hrs)' };
+var PAYOUT = { 3: 36, 6: 72 }; // patient fee 40 / 80 minus the 10% platform service fee
+var PICKUP_BONUS = 20; // pick-up fee, 100% to the companion
+var STEPS = ['Add the patient on WeChat', 'Confirm the meeting time and place with the patient', 'Meet the patient on the day of the visit', 'Finish all procedures with the patient (proof photo required)'];
+function dayOpen(date) { var d = new Date(); d.setDate(d.getDate() + 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') >= date; }
+function payout(s) { return (PAYOUT[s.duration_hours] || 0) + (s.campus_pickup ? PICKUP_BONUS : 0); }
 
 function show(id) { VIEWS.forEach(function (v) { $(v).hidden = v !== id; }); }
 function msg(t, kind) { var m = $('msg'); m.textContent = t || ''; m.className = 'msg ' + (kind || ''); }
@@ -83,6 +105,10 @@ $('tabReg').onclick = function () { tab(true); };
 $('logoutBtn').onclick = async function () { if (db) await db.auth.signOut({ scope: 'local' }); route(); };
 $('refreshBtn').onclick = function () { boardMsg(''); loadBoard(); };
 
+$('termsLink').onclick = function (e) { e.preventDefault(); $('termsModal').hidden = false; };
+$('termsClose').onclick = function () { $('termsModal').hidden = true; };
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('termsModal').hidden = true; });
+
 async function route() {
   clearInterval(timer); boardMsg('');
   if (!db) { show('authView'); tab(false); msg('The portal is not connected to its database yet. Follow SETUP-GUIDE.md.', 'err'); return; }
@@ -95,7 +121,7 @@ async function route() {
     await db.auth.signOut({ scope: 'local' }); $('logoutBtn').hidden = true; show('authView'); tab(false);
     msg('No companion application was found for this account. Please register first.', 'err'); return;
   }
-  if (r.data.status === 'approved') { show('boardView'); loadBoard(); timer = setInterval(loadBoard, 30000); return; }
+  if (r.data.status === 'approved') { show('boardView'); loadBoard(); timer = setInterval(function () { var a = document.activeElement; if (a && a.type === 'file') return; loadBoard(); }, 30000); return; }
   if (r.data.status === 'rejected') { info('Application not approved', 'Your application was not approved. Please contact the founder on WeChat.'); return; }
   info('Application received', 'Thank you, ' + r.data.full_name + '. The founder will review it and contact you on WeChat. After you are approved, log in here with your student ID and password.');
 }
@@ -117,6 +143,7 @@ $('regForm').onsubmit = async function (e) {
   if (!validSid(sid)) { msg('Student ID must be 4 to 20 letters or numbers, with no spaces.', 'err'); return; }
   var pw = $('rPw').value;
   if (pw.length < 8) { msg('Password must be at least 8 characters.', 'err'); return; }
+  if (!$('rAgree').checked) { msg('Please tick the box to accept the Terms of Agreement.', 'err'); return; }
   var btn = e.submitter; btn.disabled = true; msg('Submitting...');
   var up = await db.auth.signUp({ email: pseudoEmail(sid), password: pw });
   if (up.error) {
@@ -126,7 +153,8 @@ $('regForm').onsubmit = async function (e) {
   if (!up.data.session) { btn.disabled = false; msg('Setup problem: in Supabase, turn off "Confirm email" (see SETUP-GUIDE.md).', 'err'); return; }
   var ins = await db.from('profiles').insert({
     id: up.data.user.id, full_name: $('rName').value.trim(), chinese_name: $('rCn').value.trim(),
-    student_id: sid.toUpperCase(), nationality: $('rNat').value.trim(), wechat: $('rWx').value.trim(), email: $('rMail').value.trim()
+    student_id: sid.toUpperCase(), nationality: $('rNat').value.trim(), wechat: $('rWx').value.trim(), email: $('rMail').value.trim(),
+    terms_version: 'companion-2026-12-v3'
   });
   btn.disabled = false;
   if (ins.error) { await db.auth.signOut({ scope: 'local' }); msg(/duplicate|unique/i.test(ins.error.message) ? 'This student ID is already registered.' : 'Could not save your details. Please try again.', 'err'); return; }
@@ -135,13 +163,38 @@ $('regForm').onsubmit = async function (e) {
   msg('Application sent. The founder will contact you on WeChat once you are approved. Then log in with your student ID and password.', 'good');
 };
 
+function place(s) { return esc(s.district) + ' · ' + esc(s.metro_line) + ' · ' + esc(s.metro_station); }
 function shiftCard(s, mine) {
-  return '<div class="card shift"><h4>' + esc(s.hospital) + '</h4>' +
-    '<p><span class="pill">' + esc(s.code) + '</span> <b>' + esc(s.visit_date) + '</b></p>' +
-    '<p>' + esc(HOURS[s.duration_hours] || '') + (s.campus_pickup ? ' · campus pick-up' : '') + '</p>' +
-    '<p class="mute">Patient area: ' + esc(s.university) + '</p><p>' + esc(s.symptoms) + '</p>' +
-    (mine ? '<p><b>' + esc(s.patient_name) + '</b><br>WeChat / phone: ' + esc(s.contact) + '</p>'
-          : '<button class="primary" data-id="' + esc(s.id) + '">Accept shift</button>') + '</div>';
+  var out = '<div class="card shift"><h4>' + esc(s.hospital) + '</h4>' +
+    '<p><b>' + esc(s.visit_date) + '</b></p>' +
+    '<p><b>Hours: ' + esc(HOURS[s.duration_hours] || '') + '</b></p>' +
+    '<p><b>Your payout: ¥' + esc(payout(s)) + '</b> <span class="mute">' + (s.campus_pickup ? '(includes the ¥20 pick-up fee, 100% yours)' : '(after the 10% platform fee)') + '</span></p>' +
+    '<p><b>Pick-up from the patient\'s location:</b> ' + (s.campus_pickup ? 'YES, you meet the patient at their location' : 'No, meet at the hospital or agreed point') + '</p>' +
+    '<p class="mute">Area: ' + place(s) + '</p>';
+  if (!mine) return out + '<p>' + esc(s.symptoms) + '</p><button class="primary" data-id="' + esc(s.id) + '">Accept shift</button></div>';
+  out += '<p><b>' + esc(s.patient_name) + '</b><br>WeChat / phone: ' + esc(s.contact) + '<br>Address: ' + esc(s.address) + '</p><p>' + esc(s.symptoms) + '</p><div class="steps">';
+  var open = dayOpen(s.visit_date);
+  for (var i = 1; i <= 4; i++) {
+    var mineDone = s['e' + i], locked = (i >= 3 && !open && !mineDone) || (i === 4 && !s.has_proof && !mineDone);
+    out += '<label class="step"><input type="checkbox" data-step="' + i + '" data-id="' + esc(s.id) + '"' + (mineDone ? ' checked' : '') + (locked ? ' disabled' : '') + '><span>' + esc(STEPS[i - 1]) +
+      '<br><span class="mute">' + (i >= 3 && !open && !mineDone ? ' · opens the day before the visit' : '') + (i === 4 && !s.has_proof && !mineDone ? ' · upload the proof photo first' : '') + '</span></span></label>';
+  }
+  out += '</div><p><b>Proof photo</b> ' + (s.has_proof ? '<span class="pill paid">uploaded</span>' : '<span class="pill pending">needed for step 4</span>') + '<br><input type="file" accept="image/jpeg,image/png" data-proof="' + esc(s.id) + '"></p>';
+  return out + '</div>';
+}
+
+function shrink(file) {
+  return new Promise(function (ok, no) {
+    var img = new Image(), url = URL.createObjectURL(file);
+    img.onload = function () {
+      var k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.toBlob(function (b) { b ? ok(b) : no(); }, 'image/jpeg', 0.8);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); no(); };
+    img.src = url;
+  });
 }
 
 async function loadBoard() {
@@ -152,6 +205,28 @@ async function loadBoard() {
   $('openList').innerHTML = res[0].data.length ? res[0].data.map(function (s) { return shiftCard(s, false); }).join('') : '<p class="mute">No open shifts right now. Check back soon.</p>';
   $('myList').innerHTML = res[1].data.length ? res[1].data.map(function (s) { return shiftCard(s, true); }).join('') : '<p class="mute">You have not accepted any shifts yet.</p>';
 }
+
+$('myList').addEventListener('change', async function (ev) {
+  var t = ev.target;
+  if (t.dataset.proof) {
+    var f = t.files && t.files[0]; if (!f) return;
+    boardMsg('Uploading photo...');
+    try {
+      var blob = await shrink(f), id = t.dataset.proof, path = id + '/' + Date.now() + '.jpg';
+      var up = await db.storage.from('proofs').upload(path, blob, { contentType: 'image/jpeg' });
+      if (up.error) throw up.error;
+      var r = await db.rpc('set_proof', { p_id: Number(id), p_path: path });
+      if (r.error || !r.data) throw (r.error || new Error('not saved'));
+      boardMsg('Photo uploaded. You can now tick step 4.', 'good');
+    } catch (x) { boardMsg('Could not upload the photo. Please try a smaller JPG or PNG.', 'err'); }
+    loadBoard(); return;
+  }
+  if (!t.dataset.step) return;
+  t.disabled = true;
+  var r2 = await db.rpc('escort_tick', { p_id: Number(t.dataset.id), p_step: Number(t.dataset.step), p_value: t.checked });
+  if (r2.error || !r2.data) boardMsg('Could not save that step. ' + ((r2.error && r2.error.message) || ''), 'err');
+  loadBoard();
+});
 
 $('openList').onclick = async function (e) {
   var b = e.target.closest('button[data-id]'); if (!b) return;

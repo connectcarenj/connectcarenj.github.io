@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Check my booking | ConnectCareNJ</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <a href="index.html">ConnectCareNJ</a><span id="tTitle">Check my booking</span>
+  <span style="margin-left:auto"><button id="enBtn" class="sm" type="button" style="margin-left:0">EN</button> <button id="idBtn" class="sm" type="button" style="margin-left:0">ID</button></span>
+</header>
+<main>
+  <section class="card narrow">
+    <label for="code" id="lCode">Booking code</label>
+    <input id="code" placeholder="CC-XXXXX-XXXXX" autocomplete="off" autocapitalize="characters">
+    <button id="go" class="primary" type="button">Check</button>
+    <p id="msg" class="msg" role="status"></p>
+  </section>
+  <section id="result" hidden></section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+var LANG = 'en', last = null, cur = '', timer = null;
+var T = {
+  en: { title: 'Check my booking', lCode: 'Booking code', go: 'Check', notFound: 'We could not find this booking code. Please check it and try again.',
+    wait: 'We are waiting for your payment. Please send your booking code together with your payment screenshot to the manager on WeChat (hannaaltheac). Your booking is confirmed after that.',
+    match: 'Payment confirmed. We are matching you with a companion. This page updates automatically.', cancelled: 'This booking was cancelled.',
+    done: 'Your visit is complete. Thank you for trusting us!', date: 'Visit date', hospital: 'Hospital', place: 'Your location', length: 'Length',
+    h3: 'Half-day (up to 3 hrs)', h6: 'Full-day (up to 6 hrs)', pick: 'Pick-up from your location', yes: 'Yes (+¥20)', no: 'No',
+    comp: 'Your companion', wx: 'WeChat ID', copy: 'Copy', copied: 'Copied',
+    hint: 'Please add your companion on WeChat and confirm the meeting time and place. After your visit you do not need to do anything. If something went wrong, tell us below.',
+    problemTitle: 'Report a problem', problemHint: 'For example: your companion did not show up, or the visit did not go as agreed. The founder will contact you on WeChat.', note: 'What happened? (optional)', send: 'Send report', sent: 'Your report was received. The founder will contact you on WeChat.', err: 'Could not save. Please try again.' },
+  id: { title: 'Cek pesanan saya', lCode: 'Kode pemesanan', go: 'Cek', notFound: 'Kode pemesanan tidak ditemukan. Periksa lagi lalu coba kembali.',
+    wait: 'Kami menunggu pembayaran Anda. Mohon kirim kode pemesanan bersama tangkapan layar pembayaran ke manajer di WeChat (hannaaltheac). Pesanan dikonfirmasi setelah itu.',
+    match: 'Pembayaran dikonfirmasi. Kami sedang mencarikan pendamping. Halaman ini diperbarui otomatis.', cancelled: 'Pesanan ini dibatalkan.',
+    done: 'Kunjungan Anda selesai. Terima kasih sudah mempercayai kami!', date: 'Tanggal kunjungan', hospital: 'Rumah sakit', place: 'Lokasi Anda', length: 'Durasi',
+    h3: 'Setengah hari (s/d 3 jam)', h6: 'Sehari penuh (s/d 6 jam)', pick: 'Dijemput dari lokasi Anda', yes: 'Ya (+¥20)', no: 'Tidak',
+    comp: 'Pendamping Anda', wx: 'ID WeChat', copy: 'Salin', copied: 'Tersalin',
+    hint: 'Mohon tambahkan pendamping di WeChat dan pastikan jam serta titik temu. Setelah kunjungan, Anda tidak perlu melakukan apa pun. Jika ada masalah, beri tahu kami di bawah.',
+    problemTitle: 'Laporkan masalah', problemHint: 'Contoh: pendamping tidak datang, atau kunjungan tidak sesuai kesepakatan. Pendiri akan menghubungi Anda di WeChat.', note: 'Apa yang terjadi? (opsional)', send: 'Kirim laporan', sent: 'Laporan Anda diterima. Pendiri akan menghubungi Anda di WeChat.', err: 'Gagal menyimpan. Silakan coba lagi.' }
+};
+function t(k) { return T[LANG][k]; }
+function msg(x, kind) { var m = $('msg'); m.textContent = x || ''; m.className = 'msg ' + (kind || ''); }
+function setLang(l) {
+  LANG = l; document.documentElement.lang = l;
+  $('tTitle').textContent = t('title'); $('lCode').textContent = t('lCode'); $('go').textContent = t('go');
+  if (last) render(last);
+}
+function render(b) {
+  var R = $('result'); R.hidden = false;
+  if (b.status === 'cancelled') { R.innerHTML = '<div class="card narrow"><p>' + esc(t('cancelled')) + '</p></div>'; return; }
+  var out = '<div class="card narrow"><h3>' + esc(b.code) + '</h3>' +
+    '<p><b>' + esc(t('date')) + ':</b> ' + esc(b.visit_date) + '<br><b>' + esc(t('hospital')) + ':</b> ' + esc(b.hospital) +
+    '<br><b>' + esc(t('place')) + ':</b> ' + esc(b.district) + ' · ' + esc(b.metro_line) + ' · ' + esc(b.metro_station) +
+    '<br><b>' + esc(t('length')) + ':</b> ' + esc(t(b.duration_hours === 6 ? 'h6' : 'h3')) +
+    '<br><b>' + esc(t('pick')) + ':</b> ' + esc(t(b.campus_pickup ? 'yes' : 'no')) + '</p>';
+  if (b.status === 'new') out += '<p class="msg err">' + esc(t('wait')) + '</p>';
+  else if (!b.escort_name) out += '<p class="msg good">' + esc(t('match')) + '</p>';
+  else {
+    out += '<h3>' + esc(t('comp')) + '</h3><p><b>' + esc(b.escort_name) + '</b><br>' + esc(t('wx')) + ': <b>' + esc(b.escort_wechat) +
+      '</b> <button class="sm" type="button" data-copy="' + esc(b.escort_wechat) + '">' + esc(t('copy')) + '</button></p>';
+    if (b.status === 'completed') out += '<p class="msg good">' + esc(t('done')) + '</p>';
+    out += '<p class="mute">' + esc(t('hint')) + '</p><h3>' + esc(t('problemTitle')) + '</h3>';
+    if (b.problem_reported) out += '<p class="msg good">' + esc(t('sent')) + '</p>';
+    else out += '<p class="mute">' + esc(t('problemHint')) + '</p><label for="note">' + esc(t('note')) + '</label><textarea id="note" maxlength="500" rows="3" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit"></textarea><button id="reportBtn" class="primary" type="button">' + esc(t('send')) + '</button>';
+  }
+  R.innerHTML = out + '</div>';
+}
+async function load(quiet) {
+  var ae = document.activeElement; if (quiet && ae && ae.id === 'note') return;
+  var c = $('code').value.trim();
+  if (!c) return;
+  if (!db) { msg('Not connected to the database yet.', 'err'); return; }
+  cur = c; if (!quiet) msg('...');
+  var r = await db.rpc('track_booking', { p_code: c });
+  if (r.error) { msg(t('err'), 'err'); return; }
+  if (!r.data || !r.data.length) { last = null; $('result').hidden = true; msg(t('notFound'), 'err'); return; }
+  msg(''); last = r.data[0]; render(last);
+  clearInterval(timer); timer = setInterval(function () { load(true); }, 30000);
+}
+$('go').onclick = function () { load(false); };
+$('code').onkeydown = function (e) { if (e.key === 'Enter') load(false); };
+$('enBtn').onclick = function () { setLang('en'); };
+$('idBtn').onclick = function () { setLang('id'); };
+$('result').addEventListener('click', async function (e) {
+  if (!e.target.closest('#reportBtn')) return;
+  var btn = e.target.closest('#reportBtn'); btn.disabled = true;
+  var r = await db.rpc('report_problem', { p_code: cur, p_note: $('note').value });
+  if (r.error || !r.data) { msg(t('err'), 'err'); btn.disabled = false; return; }
+  msg(''); load(true);
+});
+$('result').addEventListener('click', function (e) {
+  var b = e.target.closest('button[data-copy]'); if (!b) return;
+  if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).then(function () { b.textContent = t('copied'); });
+});
+var h = decodeURIComponent(location.hash.replace('#', ''));
+if (h) { $('code').value = h; load(false); }
+</script>
+</body>
+</html>
